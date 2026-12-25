@@ -86,7 +86,7 @@
     }
     section { padding: 14px; max-width: 680px; margin: 0 auto; }
     h2 { font-size: 18px; margin: 4px 0 12px; font-weight: 800; }
-    h3 { font-size: 15px; margin: 14px 0 8px; font-weight: 700; }
+    h3 { font-size: 15px; margin: 16px 0 8px; font-weight: 700; }
     article {
       background: var(--card);
       border: 1px solid var(--line);
@@ -247,6 +247,8 @@
     <textarea id="pf-bio" rows="3" placeholder="自己紹介"></textarea>
     <input id="pf-avatar" type="file" accept="*/*" />
     <button id="pf-save" class="primary">保存する</button>
+    <h3>自分の投稿・動画</h3>
+    <div id="pf-posts"></div>
   </section>
 
   <nav class="bottom">
@@ -342,12 +344,29 @@
     };
 
     async function loadProfile() {
-      if (!currentUser) { $("pf-uid").textContent = "未ログイン"; return; }
+      if (!currentUser) {
+        $("pf-uid").textContent = "未ログイン";
+        $("pf-posts").innerHTML = "<p class='muted'>ログインすると自分の投稿・動画が見られます</p>";
+        return;
+      }
       const pf = await ensureProfile(currentUser);
       $("pf-uid").textContent = `ID: ${currentUser.id}`;
       $("pf-name").value = pf?.display_name ?? "";
       $("pf-bio").value = pf?.bio ?? "";
       if (pf?.avatar_url) $("pf-avatar-preview").src = pf.avatar_url;
+
+      const { data: myPosts, error } = await supabase.from("posts").select(`
+        id, user_id, caption, media_url, media_type, created_at,
+        profiles:user_id (display_name, avatar_url),
+        likes (user_id),
+        comments (id, body, profiles:user_id (display_name))
+      `).eq("user_id", currentUser.id).order("created_at", { ascending: false }).limit(50);
+
+      if (error) {
+        $("pf-posts").innerHTML = `<p class='err'>${error.message}</p>`;
+        return;
+      }
+      $("pf-posts").innerHTML = renderPostsHtml(myPosts, new Set());
     }
 
     $("pf-save").onclick = async () => {
@@ -434,7 +453,7 @@
               <button class="btn-cmt">送信</button>
             </div>
           </article>`;
-      }).join("") || "<p class='muted'>該当する投稿がありません</p>";
+      }).join("") || "<p class='muted'>まだ投稿がありません</p>";
     }
 
     async function loadFeed() {
@@ -537,6 +556,7 @@
         else await supabase.from("likes").insert({ post_id: postId, user_id: currentUser.id });
         loadFeed();
         if (!$("view-search").hidden) runSearch();
+        if (!$("view-profile").hidden) loadProfile();
       }
       if (e.target.classList.contains("btn-follow") && authorId) {
         const { data: ex } = await supabase.from("follows").select("following_id").eq("follower_id", currentUser.id).eq("following_id", authorId).maybeSingle();
@@ -553,12 +573,14 @@
         input.value = "";
         loadFeed();
         if (!$("view-search").hidden) runSearch();
+        if (!$("view-profile").hidden) loadProfile();
       }
     }
 
     $("feed-list").onclick = handleSocialAction;
     $("search-posts").onclick = handleSocialAction;
     $("search-users").onclick = handleSocialAction;
+    $("pf-posts").onclick = handleSocialAction;
 
     $("room-create").onclick = async () => {
       if (!currentUser) return alert("ログインしてね");
