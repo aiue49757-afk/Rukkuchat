@@ -178,7 +178,7 @@
 
   <section id="view-post" hidden>
     <h2>投稿（画像・動画）</h2>
-    <input id="post-file" type="file" accept="image/*,video/*" />
+    <input id="post-file" type="file" accept="*/*" />
     <input id="post-caption" placeholder="キャプションを書く" />
     <button id="post-submit" class="primary">投稿する</button>
     <p id="post-status" class="muted"></p>
@@ -205,7 +205,7 @@
     </div>
     <input id="pf-name" placeholder="表示名" />
     <textarea id="pf-bio" rows="3" placeholder="自己紹介"></textarea>
-    <input id="pf-avatar" type="file" accept="image/*" />
+    <input id="pf-avatar" type="file" accept="*/*" />
     <button id="pf-save" class="primary">保存する</button>
   </section>
 
@@ -301,4 +301,162 @@
         const ext = file.name.split(".").pop() || "jpg";
         const path = `avatars/${currentUser.id}/avatar.${ext}`;
         const { error } = await supabase.storage.from("media").upload(path, file, { upsert: true });
-        
+        if (error) return alert(error.message);
+        avatar_url = `${supabase.storage.from("media").getPublicUrl(path).data.publicUrl}?t=${Date.now()}`;
+      }
+      const { error } = await supabase.from("profiles").update({
+        display_name: $("pf-name").value,
+        bio: $("pf-bio").value,
+        ...(avatar_url ? { avatar_url } : {})
+      }).eq("id", currentUser.id);
+      alert(error ? error.message : "プロフィールを保存したよ");
+      await loadProfile();
+    };
+
+    $("post-submit").onclick = async () => {
+      if (!currentUser) return alert("ログインしてね");
+      const file = $("post-file").files?.[0];
+      if (!file) return alert("画像か動画を選んでね");
+      $("post-status").textContent = "アップロード中...";
+      const isVideo = file.type.startsWith("video/") || /\.(mp4|mov|webm|m4v|3gp)$/i.test(file.name);
+      const ext = file.name.split(".").pop() || (isVideo ? "mp4" : "jpg");
+      const path = `posts/${currentUser.id}/${crypto.randomUUID()}.${ext}`;
+      const { error: upErr } = await supabase.storage.from("media").upload(path, file);
+      if (upErr) { $("post-status").textContent = upErr.message; return; }
+      const media_url = supabase.storage.from("media").getPublicUrl(path).data.publicUrl;
+      const { error: insErr } = await supabase.from("posts").insert({
+        user_id: currentUser.id,
+        caption: $("post-caption").value ?? "",
+        media_url,
+        media_type: isVideo ? "video" : "image"
+      });
+      if (insErr) { $("post-status").textContent = insErr.message; return; }
+      $("post-file").value = "";
+      $("post-caption").value = "";
+      $("post-status").textContent = "投稿完了！";
+      showView("feed");
+    };
+
+    async function loadFeed() {
+      let followingIds = null;
+      if (followingOnly) {
+        if (!currentUser) { $("feed-list").innerHTML = "<p class='muted'>ログインするとフォロー中が見られます</p>"; return; }
+        const { data: f } = await supabase.from("follows").select("following_id").eq("follower_id", currentUser.id);
+        followingIds = (f ?? []).map((x) => x.following_id);
+        if (!followingIds.length) { $("feed-list").innerHTML = "<p class='muted'>まだ誰もフォローしていません</p>"; return; }
+      }
+
+      let q = supabase.from("posts").select(`
+        id, user_id, caption, media_url, media_type, created_at,
+        profiles:user_id (display_name, avatar_url),
+        likes (user_id),
+        comments (id, body, profiles:user_id (display_name))
+      `).order("created_at", { ascending: false }).limit(30);
+      if (followingIds) q = q.in("user_id", followingIds);
+
+      const { data: posts, error } = await q;
+      if (error) { $("feed-list").innerHTML = `<p class='muted'>${error.message}</p>`; return; }
+
+      const { data: myFollows } = currentUser
+        ? await supabase.from("follows").select("following_id").eq("follower_id", currentUser.id)
+        : { data: [] };
+      const followingSet = new Set((myFollows ?? []).map((x) => x.following_id));
+
+      $("feed-list").innerHTML = (posts ?? []).map((p) => {
+        const liked = currentUser && p.likes?.some((l) => l.user_id === currentUser.id);
+        const isFollowing = followingSet.has(p.user_id);
+        const media = p.media_type === "video"
+          ? `<video src="${p.media_url}" controls playsinline></video>`
+          : `<img src="${p.media_url}" alt="" />`;
+        const cmts = (p.comments ?? []).map((c) => `<li><b>${c.profiles?.display_name || "user"}:</b> ${c.body}</li>`).join("");
+        return `
+          <article data-post="${p.id}" data-author="${p.user_id}">
+            <div class="row">
+              <img class="avatar" src="${p.profiles?.avatar_url || ""}" alt="" />
+              <b>${p.profiles?.display_name || "user"}</b>
+              ${currentUser && currentUser.id !== p.user_id ? `<button class="btn-follow">${isFollowing ? "フォロー中" : "フォロー"}</button>` : ""}
+            </div>
+            ${media}
+            <p>${p.caption || ""}</p>
+            <div class="row">
+              <button class="btn-like">${liked ? "♥" : "♡"} ${p.likes?.length ?? 0}</button>
+            </div>
+            <ul class="comments">${cmts}</ul>
+            <div class="row">
+              <input class="cmt-input" placeholder="コメントを追加" style="flex:1;margin:0" />
+              <button class="btn-cmt">送信</button>
+            </div>
+          </article>`;
+      }).join("") || "<p class='muted'>まだ投稿がありません</p>";
+    }
+
+    $("feed-list").onclick = async (e) => {
+      const card = e.target.closest("article");
+      if (!card) return;
+      if (!currentUser) return alert("ログインしてね");
+      const postId = card.dataset.post;
+      const authorId = card.dataset.author;
+
+      if (e.target.classList.contains("btn-like")) {
+        const { data: ex } = await supabase.from("likes").select("post_id").eq("post_id", postId).eq("user_id", currentUser.id).maybeSingle();
+        if (ex) await supabase.from("likes").delete().eq("post_id", postId).eq("user_id", currentUser.id);
+        else await supabase.from("likes").insert({ post_id: postId, user_id: currentUser.id });
+        loadFeed();
+      }
+      if (e.target.classList.contains("btn-follow")) {
+        const { data: ex } = await supabase.from("follows").select("following_id").eq("follower_id", currentUser.id).eq("following_id", authorId).maybeSingle();
+        if (ex) await supabase.from("follows").delete().eq("follower_id", currentUser.id).eq("following_id", authorId);
+        else await supabase.from("follows").insert({ follower_id: currentUser.id, following_id: authorId });
+        loadFeed();
+      }
+      if (e.target.classList.contains("btn-cmt")) {
+        const input = card.querySelector(".cmt-input");
+        const body = input.value.trim();
+        if (!body) return;
+        await supabase.from("comments").insert({ post_id: postId, user_id: currentUser.id, body });
+        input.value = "";
+        loadFeed();
+      }
+    };
+
+    $("room-create").onclick = async () => {
+      if (!currentUser) return alert("ログインしてね");
+      const members = $("room-members").value.split(",").map((s) => s.trim()).filter(Boolean);
+      const title = $("room-title").value.trim();
+      const isGroup = members.length > 1 || Boolean(title);
+      const { data: room, error } = await supabase.from("chat_rooms").insert({ is_group: isGroup, title, created_by: currentUser.id }).select().single();
+      if (error) return alert(error.message);
+      const rows = Array.from(new Set([currentUser.id, ...members])).map((user_id) => ({ room_id: room.id, user_id }));
+      await supabase.from("chat_members").insert(rows);
+      openRoom(room.id, title || (isGroup ? "グループ" : "個人チャット"));
+    };
+
+    async function openRoom(roomId, label) {
+      activeRoomId = roomId;
+      $("room-current").textContent = `参加中: ${label}`;
+      const { data: msgs } = await supabase.from("chat_messages").select("*").eq("room_id", roomId).order("created_at", { ascending: true });
+      $("chat-messages").innerHTML = (msgs ?? []).map((m) => `<div class="msg"><b>${m.sender_id.slice(0, 6)}:</b> ${m.body}</div>`).join("");
+      if (chatChannel) supabase.removeChannel(chatChannel);
+      chatChannel = supabase.channel(`room:${roomId}`)
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages", filter: `room_id=eq.${roomId}` }, (payload) => {
+          const m = payload.new;
+          $("chat-messages").innerHTML += `<div class="msg"><b>${m.sender_id.slice(0, 6)}:</b> ${m.body}</div>`;
+          $("chat-messages").scrollTop = $("chat-messages").scrollHeight;
+        })
+        .subscribe();
+    }
+
+    $("chat-send").onclick = async () => {
+      if (!currentUser || !activeRoomId) return alert("ログインして部屋を開いてね");
+      const body = $("chat-input").value.trim();
+      if (!body) return;
+      const { error } = await supabase.from("chat_messages").insert({ room_id: activeRoomId, sender_id: currentUser.id, body });
+      if (error) return alert(error.message);
+      $("chat-input").value = "";
+    };
+
+    await refreshAuth();
+    await loadFeed();
+  </script>
+</body>
+</html>
