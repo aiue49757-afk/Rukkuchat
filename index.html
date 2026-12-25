@@ -1,176 +1,511 @@
-
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#ffffff">
-<title>RukkuChat</title>
-<style>
-*{box-sizing:border-box}
-body{
- margin:0;
- background:#fff;
- color:#111;
- font-family:Arial,"Noto Sans JP",sans-serif;
-}
-header{
- height:58px;
- display:flex;
- align-items:center;
- justify-content:space-between;
- padding:0 17px;
- border-bottom:1px solid #eee;
- position:sticky;
- top:0;
- background:white;
- z-index:5;
-}
-.logo{font-size:23px;font-weight:900}
-.logo span{color:#2563eb}
-.search{
- border:0;
- background:#f2f2f2;
- border-radius:50%;
- width:40px;height:40px;
- font-size:21px;
-}
-.tabs{
- display:flex;
- gap:28px;
- padding:15px 18px;
- border-bottom:1px solid #eee;
- font-size:15px;
- font-weight:bold;
-}
-.tabs span:first-child{
- color:#2563eb;
- border-bottom:3px solid #2563eb;
- padding-bottom:12px;
-}
-.video{
- height:65vh;
- min-height:390px;
- max-height:680px;
- background:#171717;
- color:white;
- position:relative;
- display:flex;
- align-items:center;
- justify-content:center;
-}
-.video-message{
- text-align:center;
- color:#aaa;
-}
-.play{
- font-size:48px;
- margin-bottom:10px;
-}
-.video-info{
- position:absolute;
- bottom:20px;
- left:15px;
- right:75px;
- color:white;
-}
-.video-info strong{font-size:15px}
-.video-info p{font-size:13px}
-.actions{
- position:absolute;
- right:13px;
- bottom:25px;
- display:flex;
- flex-direction:column;
- align-items:center;
- gap:20px;
-}
-.action{
- text-align:center;
- font-size:23px;
-}
-.action small{
- display:block;
- font-size:11px;
- margin-top:3px;
-}
-.empty{
- padding:35px 20px;
- text-align:center;
- color:#777;
-}
-nav{
- position:fixed;
- bottom:0;
- left:0;
- right:0;
- height:66px;
- background:white;
- border-top:1px solid #eee;
- display:flex;
- justify-content:space-around;
- align-items:center;
- z-index:10;
-}
-nav button{
- border:0;
- background:none;
- color:#777;
- font-size:11px;
- display:flex;
- flex-direction:column;
- align-items:center;
- gap:4px;
-}
-nav button b{font-size:22px}
-nav button.active{color:#2563eb}
-main{padding-bottom:75px}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#ffffff">
+  <title>RukkuChat</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #f3f6fb;
+      color: #111111;
+      font-family: Arial, "Noto Sans JP", sans-serif;
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+    }
+    .app {
+      width: 100%;
+      max-width: 480px;
+      min-height: 100vh;
+      background: #ffffff;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      box-shadow: 0 0 24px rgba(0, 0, 0, 0.06);
+    }
+    header {
+      height: 58px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      border-bottom: 1px solid #e5e7eb;
+      background: #ffffff;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .brand {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #111111;
+    }
+    .brand span { color: #2563eb; }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .icon-btn, .auth-chip {
+      border: 1px solid #dbeafe;
+      background: #eff6ff;
+      color: #1d4ed8;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tabs {
+      display: flex;
+      gap: 20px;
+      padding: 10px 16px 0;
+      border-bottom: 1px solid #e5e7eb;
+      background: #ffffff;
+    }
+    .tab {
+      border: none;
+      background: none;
+      padding: 8px 2px 12px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #6b7280;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+    }
+    .tab.active {
+      color: #2563eb;
+      border-bottom-color: #2563eb;
+    }
+    .feed {
+      flex: 1;
+      padding: 14px 14px 84px;
+      background: #0b1120;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .video-card {
+      background: #111827;
+      color: #ffffff;
+      border-radius: 16px;
+      padding: 20px;
+      min-height: 400px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      border: 1px solid #1f2937;
+    }
+    .video-center {
+      margin: auto 0;
+      text-align: center;
+    }
+    .play-circle {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      background: #2563eb;
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      margin-bottom: 12px;
+    }
+    .video-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+    }
+    .handle { font-weight: 700; font-size: 15px; }
+    .caption { font-size: 13px; color: #d1d5db; margin-top: 4px; }
+    .side-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      align-items: center;
+    }
+    .side-btn {
+      border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(17, 24, 39, 0.85);
+      color: #ffffff;
+      border-radius: 999px;
+      padding: 8px 12px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .panel {
+      flex: 1;
+      padding: 20px 16px 88px;
+      display: none;
+    }
+    .panel.active { display: block; }
+    .card {
+      border: 1px solid #e5e7eb;
+      border-radius: 14px;
+      padding: 16px;
+      background: #ffffff;
+    }
+    .status-badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #dbeafe;
+      color: #1d4ed8;
+      margin-bottom: 10px;
+    }
+    .btn-primary {
+      width: 100%;
+      border: none;
+      border-radius: 10px;
+      padding: 12px;
+      background: #2563eb;
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-secondary {
+      width: 100%;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 11px;
+      background: #ffffff;
+      color: #111111;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-top: 8px;
+    }
+    nav.bottom-nav {
+      position: fixed;
+      bottom: 0;
+      width: 100%;
+      max-width: 480px;
+      height: 64px;
+      background: #ffffff;
+      border-top: 1px solid #e5e7eb;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      z-index: 20;
+    }
+    .nav-item {
+      border: none;
+      background: none;
+      font-size: 12px;
+      font-weight: 700;
+      color: #6b7280;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+    }
+    .nav-item.active { color: #2563eb; }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(11, 17, 32, 0.65);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 390px;
+      background: #ffffff;
+      border-radius: 16px;
+      padding: 20px;
+    }
+    .modal h2 { margin: 0 0 6px; font-size: 18px; }
+    .modal p { margin: 0 0 14px; font-size: 13px; color: #4b5563; }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 12px; font-weight: 700; margin-bottom: 4px; }
+    .field input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      font-size: 14px;
+    }
+    .msg {
+      margin-top: 10px;
+      font-size: 13px;
+      min-height: 18px;
+      color: #1d4ed8;
+      word-break: break-word;
+    }
+  </style>
 </head>
 <body>
+  <div class="app">
+    <header>
+      <div class="brand">Rukku<span>Chat</span></div>
+      <div class="header-actions">
+        <button class="icon-btn" type="button" onclick="openSearchInfo()">検索</button>
+        <button class="auth-chip" id="headerAuthBtn" type="button" onclick="openAuthModal()">ログイン</button>
+      </div>
+    </header>
 
-<header>
- <div class="logo">Rukku<span>Chat</span></div>
- <button class="search" onclick="alert('検索機能は準備中です')">⌕</button>
-</header>
+    <div id="homeView">
+      <div class="tabs">
+        <button class="tab active" type="button" onclick="switchFeedTab(this, 'recommend')">おすすめ</button>
+        <button class="tab" type="button" onclick="switchFeedTab(this, 'following')">フォロー中</button>
+      </div>
+      <main class="feed" id="feedList">
+        <article class="video-card">
+          <div class="video-center">
+            <div class="play-circle">▶</div>
+            <div>動画がここに表示されます</div>
+            <div style="font-size: 13px; color: #9ca3af; margin-top: 6px;">RukkuChatへようこそ！</div>
+          </div>
+          <div class="video-meta">
+            <div>
+              <div class="handle">@RukkuChat</div>
+              <div class="caption">新しいSNS、はじめよう。</div>
+            </div>
+            <div class="side-actions">
+              <button class="side-btn" type="button" onclick="toggleLike(this)">♡ 0</button>
+              <button class="side-btn" type="button" onclick="requireLoginNotice('コメント')">コメント</button>
+              <button class="side-btn" type="button" onclick="copyShareUrl()">共有</button>
+            </div>
+          </div>
+        </article>
+      </main>
+    </div>
 
-<div class="tabs">
- <span>おすすめ</span>
- <span>フォロー中</span>
- </div>
+    <section class="panel" id="postView">
+      <div class="card">
+        <div class="status-badge">投稿準備中</div>
+        <h3 style="margin: 0 0 8px;">動画・写真投稿</h3>
+        <p style="margin: 0 0 12px; font-size: 14px; color: #4b5563;">次のステップで Supabase Storage とつなぎます。</p>
+        <button class="btn-primary" type="button" onclick="requireLoginNotice('投稿')">ログイン状態を確認</button>
+      </div>
+    </section>
 
-<main>
- <section class="video">
-  <div class="video-message">
-   <div class="play">▶</div>
-   <div>動画がここに表示されます</div>
-   <small>RukkuChatへようこそ！</small>
+    <section class="panel" id="chatView">
+      <div class="card">
+        <div class="status-badge">チャット準備中</div>
+        <h3 style="margin: 0 0 8px;">チャット</h3>
+        <p style="margin: 0; font-size: 14px; color: #4b5563;">ログイン完了後にリアルタイムチャットを追加できます。</p>
+      </div>
+    </section>
+
+    <section class="panel" id="profileView">
+      <div class="card">
+        <div class="status-badge" id="profileBadge">未ログイン</div>
+        <h3 style="margin: 0 0 6px;" id="profileTitle">ゲストユーザー</h3>
+        <p style="margin: 0 0 14px; font-size: 14px; color: #4b5563;" id="profileEmail">ログインするとアカウント情報が表示されます。</p>
+        <button class="btn-primary" id="profileLoginBtn" type="button" onclick="openAuthModal()">メールでログイン / 新規登録</button>
+        <button class="btn-secondary" id="profileLogoutBtn" type="button" onclick="handleLogout()" style="display: none;">ログアウト</button>
+      </div>
+    </section>
+
+    <nav class="bottom-nav">
+      <button class="nav-item active" data-view="home" type="button" onclick="switchNav('home')"><span>ホーム</span></button>
+      <button class="nav-item" data-view="post" type="button" onclick="switchNav('post')"><span>投稿</span></button>
+      <button class="nav-item" data-view="chat" type="button" onclick="switchNav('chat')"><span>チャット</span></button>
+      <button class="nav-item" data-view="profile" type="button" onclick="switchNav('profile')"><span>マイページ</span></button>
+    </nav>
   </div>
 
-  <div class="video-info">
-   <strong>@RukkuChat</strong>
-   <p>新しいSNS、はじめよう。</p>
+  <div class="modal-backdrop" id="authModal" aria-hidden="true">
+    <div class="modal">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 id="authModalTitle">ログイン</h2>
+        <button type="button" onclick="closeAuthModal()" style="border:none; background:none; font-size:20px; cursor:pointer;">×</button>
+      </div>
+      <p id="authModalDesc">メールアドレスとパスワードで認証します。</p>
+      <form id="authForm" onsubmit="handleAuthSubmit(event)">
+        <div class="field">
+          <label for="authEmail">メールアドレス</label>
+          <input id="authEmail" type="email" required placeholder="example@example.com">
+        </div>
+        <div class="field">
+          <label for="authPassword">パスワード（6文字以上）</label>
+          <input id="authPassword" type="password" minlength="6" required placeholder="••••••••">
+        </div>
+        <button class="btn-primary" type="submit" id="authSubmitBtn">ログインする</button>
+      </form>
+      <button class="btn-secondary" type="button" id="toggleAuthModeBtn" onclick="toggleAuthMode()">新規登録に切り替える</button>
+      <div class="msg" id="authMsg"></div>
+    </div>
   </div>
 
-  <div class="actions">
-   <div class="action">♡<small>いいね</small></div>
-   <div class="action">○<small>コメント</small></div>
-   <div class="action">↗<small>共有</small></div>
-  </div>
- </section>
+  <script>
+    const SUPABASE_URL = "https://bigakeqofooptudahliv.supabase.co";
+    const SUPABASE_PUBLISHABLE_KEY = "Sb_publishable_mH_E60SlNFm-oxvT4jR3WQ_qyw19Iqo";
 
- <div class="empty">
-  これからたくさんの投稿が集まります。
- </div>
-</main>
+    const hasConfig =
+      !SUPABASE_URL.startsWith("YOUR_") &&
+      !SUPABASE_PUBLISHABLE_KEY.startsWith("YOUR_");
 
-<nav>
- <button class="active"><b>⌂</b>ホーム</button>
- <button onclick="alert('投稿機能は準備中です')"><b>＋</b>投稿</button>
- <button onclick="alert('チャット機能は準備中です')"><b>▤</b>チャット</button>
- <button onclick="alert('マイページは準備中です')"><b>●</b>マイページ</button>
-</nav>
+    const supabaseClient = hasConfig
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY)
+      : null;
 
+    let isSignUpMode = false;
+    let currentUser = null;
+
+    function switchNav(view) {
+      document.getElementById("homeView").style.display = view === "home" ? "block" : "none";
+      ["post", "chat", "profile"].forEach((name) => {
+        const el = document.getElementById(name + "View");
+        el.classList.toggle("active", name === view);
+      });
+      document.querySelectorAll(".nav-item").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.view === view);
+      });
+    }
+
+    function switchFeedTab(btn, mode) {
+      document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+      btn.classList.add("active");
+      const caption = document.querySelector(".caption");
+      if (caption) {
+        caption.textContent = mode === "following"
+          ? "フォロー中の投稿がここに表示されます。"
+          : "新しいSNS、はじめよう。";
+      }
+    }
+
+    function toggleLike(btn) {
+      const current = Number(btn.textContent.replace(/[^0-9]/g, "")) || 0;
+      const liked = btn.dataset.liked === "true";
+      const next = liked ? Math.max(0, current - 1) : current + 1;
+      btn.dataset.liked = liked ? "false" : "true";
+      btn.textContent = `${liked ? "♡" : "♥"} ${next}`;
+    }
+
+    function copyShareUrl() {
+      navigator.clipboard?.writeText(location.href).catch(() => {});
+      alert("URLをコピーしました。");
+    }
+
+    function openSearchInfo() {
+      alert("検索機能はこれから追加予定です。");
+    }
+
+    function requireLoginNotice(actionName) {
+      if (currentUser) {
+        alert(`${actionName}機能はログイン済み（${currentUser.email}）で順次解放予定です。`);
+        return;
+      }
+      openAuthModal();
+      document.getElementById("authMsg").textContent = `${actionName}を使うにはログインしてください。`;
+    }
+
+    function openAuthModal() {
+      document.getElementById("authMsg").textContent = hasConfig
+        ? ""
+        : "コード内の SUPABASE_URL と SUPABASE_PUBLISHABLE_KEY を書き換えてから使ってください。";
+      document.getElementById("authModal").classList.add("open");
+    }
+
+    function closeAuthModal() {
+      document.getElementById("authModal").classList.remove("open");
+    }
+
+    function toggleAuthMode() {
+      isSignUpMode = !isSignUpMode;
+      document.getElementById("authModalTitle").textContent = isSignUpMode ? "新規登録" : "ログイン";
+      document.getElementById("authSubmitBtn").textContent = isSignUpMode ? "アカウント作成" : "ログインする";
+      document.getElementById("toggleAuthModeBtn").textContent = isSignUpMode
+        ? "すでにアカウントがある場合はログイン"
+        : "新規登録に切り替える";
+      document.getElementById("authMsg").textContent = "";
+    }
+
+    async function handleAuthSubmit(event) {
+      event.preventDefault();
+      const msgEl = document.getElementById("authMsg");
+      if (!supabaseClient) {
+        msgEl.textContent = "Supabaseの設定が未入力です。";
+        return;
+      }
+      const email = document.getElementById("authEmail").value.trim();
+      const password = document.getElementById("authPassword").value;
+      msgEl.textContent = "処理中...";
+
+      if (isSignUpMode) {
+        const { data, error } = await supabaseClient.auth.signUp({ email, password });
+        if (error) {
+          msgEl.textContent = "登録エラー: " + error.message;
+          return;
+        }
+        msgEl.textContent = data.session
+          ? "登録してログインしました！"
+          : "確認メールを送信しました。メール内のリンクを開いてからログインしてください。";
+      } else {
+        const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+        if (error) {
+          msgEl.textContent = "ログインエラー: " + error.message;
+          return;
+        }
+        msgEl.textContent = "ログインしました！";
+        setTimeout(closeAuthModal, 500);
+      }
+    }
+
+    async function handleLogout() {
+      if (!supabaseClient) return;
+      await supabaseClient.auth.signOut();
+    }
+
+    function renderAuthState(user) {
+      currentUser = user;
+      const headerBtn = document.getElementById("headerAuthBtn");
+      const badge = document.getElementById("profileBadge");
+      const title = document.getElementById("profileTitle");
+      const emailEl = document.getElementById("profileEmail");
+      const loginBtn = document.getElementById("profileLoginBtn");
+      const logoutBtn = document.getElementById("profileLogoutBtn");
+
+      if (user) {
+        headerBtn.textContent = "マイページ";
+        headerBtn.onclick = () => switchNav("profile");
+        badge.textContent = "ログイン中";
+        title.textContent = "RukkuChatメンバー";
+        emailEl.textContent = user.email || "";
+        loginBtn.style.display = "none";
+        logoutBtn.style.display = "block";
+      } else {
+        headerBtn.textContent = "ログイン";
+        headerBtn.onclick = openAuthModal;
+        badge.textContent = "未ログイン";
+        title.textContent = "ゲストユーザー";
+        emailEl.textContent = "ログインするとアカウント情報が表示されます。";
+        loginBtn.style.display = "block";
+        logoutBtn.style.display = "none";
+      }
+    }
+
+    async function initAuth() {
+      if (!supabaseClient) {
+        renderAuthState(null);
+        return;
+      }
+      const { data } = await supabaseClient.auth.getSession();
+      renderAuthState(data.session?.user ?? null);
+      supabaseClient.auth.onAuthStateChange((_event, session) => {
+        renderAuthState(session?.user ?? null);
+      });
+    }
+
+    initAuth();
+  </script>
 </body>
 </html>
-
