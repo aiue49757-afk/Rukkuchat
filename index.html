@@ -95,13 +95,59 @@
       margin-bottom: 16px;
       box-shadow: 0 6px 20px rgba(17, 19, 24, 0.05);
     }
-    article img, article video {
+    .media-stage {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 56px;
+      gap: 10px;
+      align-items: end;
+      margin: 10px 0;
+    }
+    .media-stage img, .media-stage video {
       width: 100%;
       max-height: 70vh;
       object-fit: contain;
       border-radius: 16px;
       background: #0f1117;
-      margin: 10px 0;
+      margin: 0;
+      display: block;
+    }
+    .side-actions {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 6px;
+    }
+    .side-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      width: 52px;
+      height: 56px;
+      padding: 6px 4px;
+      border-radius: 16px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      box-shadow: 0 4px 12px rgba(17, 19, 24, 0.06);
+    }
+    .side-btn .glyph {
+      font-size: 19px;
+      line-height: 1.05;
+    }
+    .side-btn .count {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .side-btn.liked {
+      border-color: rgba(254, 44, 85, 0.35);
+      background: rgba(254, 44, 85, 0.08);
+      color: var(--pink);
+    }
+    .side-btn.liked .count {
+      color: var(--pink);
     }
     .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .avatar {
@@ -229,6 +275,7 @@
       <button id="tab-feed" class="primary">おすすめ</button>
       <button id="tab-following">フォロー中</button>
     </div>
+    <p id="feed-notice" class="muted"></p>
     <div id="feed-list"></div>
   </section>
 
@@ -263,7 +310,10 @@
     <textarea id="pf-bio" rows="3" placeholder="自己紹介"></textarea>
     <input id="pf-avatar" type="file" accept="*/*" />
     <button id="pf-save" class="primary">保存する</button>
-    <h3>自分の投稿・動画</h3>
+    <div class="row" style="margin-top:16px;margin-bottom:8px">
+      <button id="pf-tab-posts" class="primary">投稿・動画</button>
+      <button id="pf-tab-likes">いいねした投稿・動画</button>
+    </div>
     <div id="pf-posts"></div>
   </section>
 
@@ -272,7 +322,10 @@
       <button id="user-back">← 戻る</button>
     </div>
     <div id="user-profile-box" class="profile-box"></div>
-    <h3>投稿・動画</h3>
+    <div class="row" style="margin-top:14px;margin-bottom:8px">
+      <button id="user-tab-posts" class="primary">投稿・動画</button>
+      <button id="user-tab-likes">いいねした投稿・動画</button>
+    </div>
     <div id="user-posts"></div>
   </section>
 
@@ -299,6 +352,8 @@
     let searchMode = "all";
     let lastView = "feed";
     let viewingUserId = null;
+    let pfTab = "posts";
+    let userTab = "posts";
 
     function showView(name) {
       if (name !== "user") lastView = name;
@@ -310,9 +365,24 @@
       $("view-user").hidden = name !== "user";
       if (name === "feed") { followingOnly = false; $("tab-feed").classList.add("primary"); $("tab-following").classList.remove("primary"); loadFeed(); }
       if (name === "following") { followingOnly = true; $("tab-following").classList.add("primary"); $("tab-feed").classList.remove("primary"); loadFeed(); }
-      if (name === "profile") loadProfile();
+      if (name === "profile") { pfTab = "posts"; setPfTabUi(); loadProfile(); }
       if (name === "search") runSearch();
     }
+
+    function setPfTabUi() {
+      $("pf-tab-posts").classList.toggle("primary", pfTab === "posts");
+      $("pf-tab-likes").classList.toggle("primary", pfTab === "likes");
+    }
+
+    function setUserTabUi() {
+      $("user-tab-posts").classList.toggle("primary", userTab === "posts");
+      $("user-tab-likes").classList.toggle("primary", userTab === "likes");
+    }
+
+    $("pf-tab-posts").onclick = () => { pfTab = "posts"; setPfTabUi(); loadProfile(); };
+    $("pf-tab-likes").onclick = () => { pfTab = "likes"; setPfTabUi(); loadProfile(); };
+    $("user-tab-posts").onclick = () => { userTab = "posts"; setUserTabUi(); if (viewingUserId) loadUserTabContent(viewingUserId); };
+    $("user-tab-likes").onclick = () => { userTab = "likes"; setUserTabUi(); if (viewingUserId) loadUserTabContent(viewingUserId); };
 
     $("btn-search").onclick = () => showView("search");
     $("user-back").onclick = () => showView(lastView || "feed");
@@ -373,25 +443,87 @@
       await loadFeed();
     };
 
+    async function queryPostsSafe(filterFn) {
+      const fullSelect = `
+        id, user_id, caption, media_url, media_type, created_at,
+        profiles:user_id (username, display_name, avatar_url),
+        likes (user_id),
+        comments (id, body, profiles:user_id (display_name))
+      `;
+      let q = supabase.from("posts").select(fullSelect).order("created_at", { ascending: false }).limit(50);
+      if (filterFn) q = filterFn(q);
+      let res = await q;
+      let fallbackNotice = "";
+
+      if (res.error) {
+        fallbackNotice = `（※一部情報取得エラー: ${res.error.message}）`;
+        const basicSelect = `
+          id, user_id, caption, media_url, media_type, created_at,
+          profiles:user_id (username, display_name, avatar_url)
+        `;
+        let q2 = supabase.from("posts").select(basicSelect).order("created_at", { ascending: false }).limit(50);
+        if (filterFn) q2 = filterFn(q2);
+        res = await q2;
+      }
+      return { data: res.data, error: res.error, fallbackNotice };
+    }
+
+    async function queryLikedPostsByUser(uid) {
+      const { data: likeRows, error: likeErr } = await supabase
+        .from("likes")
+        .select("post_id, created_at")
+        .eq("user_id", uid)
+        .order("created_at", { ascending: false })
+        .limit(50);
+
+      if (likeErr) {
+        return { data: null, error: likeErr };
+      }
+      const ids = Array.from(new Set((likeRows ?? []).map((r) => r.post_id).filter(Boolean)));
+      if (!ids.length) return { data: [], error: null };
+
+      const postRes = await queryPostsSafe((q) => q.in("id", ids));
+      if (postRes.error) return postRes;
+
+      const orderMap = new Map(ids.map((id, i) => [id, i]));
+      const sorted = [...(postRes.data ?? [])].sort((a, b) => (orderMap.get(a.id) ?? 999) - (orderMap.get(b.id) ?? 999));
+      return { data: sorted, error: null };
+    }
+
+    async function loadUserTabContent(uid) {
+      $("user-posts").innerHTML = "<p class='muted'>読み込み中...</p>";
+      const { data: myFollows } = currentUser
+        ? await supabase.from("follows").select("following_id").eq("follower_id", currentUser.id)
+        : { data: [] };
+      const followingSet = new Set((myFollows ?? []).map((x) => x.following_id));
+
+      const res = userTab === "likes"
+        ? await queryLikedPostsByUser(uid)
+        : await queryPostsSafe((q) => q.eq("user_id", uid));
+
+      if (res.error) {
+        $("user-posts").innerHTML = `<p class='err'>${res.error.message}</p>`;
+        return;
+      }
+      const emptyMsg = userTab === "likes" ? "まだいいねした投稿・動画がありません" : "まだ投稿がありません";
+      $("user-posts").innerHTML = renderPostsHtml(res.data, followingSet, emptyMsg);
+    }
+
     async function openUserProfile(uid) {
       if (currentUser && uid === currentUser.id) {
         showView("profile");
         return;
       }
       viewingUserId = uid;
+      userTab = "posts";
+      setUserTabUi();
       showView("user");
       $("user-profile-box").innerHTML = "<p class='muted'>読み込み中...</p>";
       $("user-posts").innerHTML = "";
 
-      const [{ data: u }, { data: myFollows }, { data: posts, error }] = await Promise.all([
+      const [{ data: u }, { data: myFollows }] = await Promise.all([
         supabase.from("profiles").select("id, username, display_name, avatar_url, bio").eq("id", uid).maybeSingle(),
-        currentUser ? supabase.from("follows").select("following_id").eq("follower_id", currentUser.id) : Promise.resolve({ data: [] }),
-        supabase.from("posts").select(`
-          id, user_id, caption, media_url, media_type, created_at,
-          profiles:user_id (display_name, avatar_url),
-          likes (user_id),
-          comments (id, body, profiles:user_id (display_name))
-        `).eq("user_id", uid).order("created_at", { ascending: false }).limit(50)
+        currentUser ? supabase.from("follows").select("following_id").eq("follower_id", currentUser.id) : Promise.resolve({ data: [] })
       ]);
 
       const followingSet = new Set((myFollows ?? []).map((x) => x.following_id));
@@ -412,11 +544,7 @@
         </div>
       `;
 
-      if (error) {
-        $("user-posts").innerHTML = `<p class='err'>${error.message}</p>`;
-        return;
-      }
-      $("user-posts").innerHTML = renderPostsHtml(posts, followingSet);
+      await loadUserTabContent(uid);
     }
 
     async function loadProfile() {
@@ -431,18 +559,17 @@
       $("pf-bio").value = pf?.bio ?? "";
       if (pf?.avatar_url) $("pf-avatar-preview").src = pf.avatar_url;
 
-      const { data: myPosts, error } = await supabase.from("posts").select(`
-        id, user_id, caption, media_url, media_type, created_at,
-        profiles:user_id (display_name, avatar_url),
-        likes (user_id),
-        comments (id, body, profiles:user_id (display_name))
-      `).eq("user_id", currentUser.id).order("created_at", { ascending: false }).limit(50);
+      $("pf-posts").innerHTML = "<p class='muted'>読み込み中...</p>";
+      const res = pfTab === "likes"
+        ? await queryLikedPostsByUser(currentUser.id)
+        : await queryPostsSafe((q) => q.eq("user_id", currentUser.id));
 
-      if (error) {
-        $("pf-posts").innerHTML = `<p class='err'>${error.message}</p>`;
+      if (res.error) {
+        $("pf-posts").innerHTML = `<p class='err'>${res.error.message}</p>`;
         return;
       }
-      $("pf-posts").innerHTML = renderPostsHtml(myPosts, new Set());
+      const emptyMsg = pfTab === "likes" ? "まだいいねした投稿・動画がありません" : "まだ投稿がありません";
+      $("pf-posts").innerHTML = renderPostsHtml(res.data, new Set(), emptyMsg);
     }
 
     $("pf-save").onclick = async () => {
@@ -503,14 +630,16 @@
       showView("feed");
     };
 
-    function renderPostsHtml(posts, followingSet) {
+    function renderPostsHtml(posts, followingSet, emptyMsg = "まだ投稿がありません") {
       return (posts ?? []).map((p) => {
-        const liked = currentUser && p.likes?.some((l) => l.user_id === currentUser.id);
+        const likes = p.likes ?? [];
+        const comments = p.comments ?? [];
+        const liked = Boolean(currentUser && likes.some((l) => l.user_id === currentUser.id));
         const isFollowing = followingSet.has(p.user_id);
         const media = p.media_type === "video"
           ? `<video src="${p.media_url}" controls playsinline preload="metadata"></video>`
           : `<img src="${p.media_url}" alt="" loading="lazy" />`;
-        const cmts = (p.comments ?? []).map((c) => `<li><b>${c.profiles?.display_name || "user"}:</b> ${c.body}</li>`).join("");
+        const cmts = comments.map((c) => `<li><b>${c.profiles?.display_name || "user"}:</b> ${c.body}</li>`).join("");
         return `
           <article data-post="${p.id}" data-author="${p.user_id}">
             <div class="row">
@@ -518,21 +647,31 @@
               <b class="open-user" data-uid="${p.user_id}">${p.profiles?.display_name || "user"}</b>
               ${currentUser && currentUser.id !== p.user_id ? `<button class="btn-follow">${isFollowing ? "フォロー中" : "フォロー"}</button>` : ""}
             </div>
-            ${media}
-            <p>${p.caption || ""}</p>
-            <div class="row">
-              <button class="btn-like">${liked ? "♥" : "♡"} ${p.likes?.length ?? 0}</button>
+            <div class="media-stage">
+              ${media}
+              <div class="side-actions">
+                <button class="side-btn btn-like ${liked ? "liked" : ""}" aria-label="いいね">
+                  <span class="glyph">${liked ? "♥" : "♡"}</span>
+                  <span class="count">${likes.length}</span>
+                </button>
+                <button class="side-btn btn-jump-cmt" aria-label="コメント">
+                  <span class="glyph">💬</span>
+                  <span class="count">${comments.length}</span>
+                </button>
+              </div>
             </div>
+            <p>${p.caption || ""}</p>
             <ul class="comments">${cmts}</ul>
             <div class="row">
               <input class="cmt-input" placeholder="コメントを追加" style="flex:1;margin:0" />
               <button class="btn-cmt">送信</button>
             </div>
           </article>`;
-      }).join("") || "<p class='muted'>まだ投稿がありません</p>";
+      }).join("") || `<p class='muted'>${emptyMsg}</p>`;
     }
 
     async function loadFeed() {
+      $("feed-notice").textContent = "";
       let followingIds = null;
       if (followingOnly) {
         if (!currentUser) { $("feed-list").innerHTML = "<p class='muted'>ログインするとフォロー中が見られます</p>"; return; }
@@ -541,23 +680,16 @@
         if (!followingIds.length) { $("feed-list").innerHTML = "<p class='muted'>まだ誰もフォローしていません</p>"; return; }
       }
 
-      let q = supabase.from("posts").select(`
-        id, user_id, caption, media_url, media_type, created_at,
-        profiles:user_id (display_name, avatar_url),
-        likes (user_id),
-        comments (id, body, profiles:user_id (display_name))
-      `).order("created_at", { ascending: false }).limit(30);
-      if (followingIds) q = q.in("user_id", followingIds);
-
-      const { data: posts, error } = await q;
-      if (error) { $("feed-list").innerHTML = `<p class='err'>${error.message}</p>`; return; }
+      const postRes = await queryPostsSafe((q) => followingIds ? q.in("user_id", followingIds) : q);
+      if (postRes.error) { $("feed-list").innerHTML = `<p class='err'>${postRes.error.message}</p>`; return; }
+      if (postRes.fallbackNotice) $("feed-notice").textContent = postRes.fallbackNotice;
 
       const { data: myFollows } = currentUser
         ? await supabase.from("follows").select("following_id").eq("follower_id", currentUser.id)
         : { data: [] };
       const followingSet = new Set((myFollows ?? []).map((x) => x.following_id));
 
-      $("feed-list").innerHTML = renderPostsHtml(posts, followingSet);
+      $("feed-list").innerHTML = renderPostsHtml(postRes.data, followingSet);
     }
 
     async function runSearch() {
@@ -594,22 +726,23 @@
         return;
       }
 
-      const { data: posts, error } = await supabase.from("posts").select(`
-        id, user_id, caption, media_url, media_type, created_at,
-        profiles:user_id (username, display_name, avatar_url),
-        likes (user_id),
-        comments (id, body, profiles:user_id (display_name))
-      `).order("created_at", { ascending: false }).limit(50);
+      const postRes = await queryPostsSafe(null);
+      if (postRes.error) { $("search-posts").innerHTML = `<p class='err'>${postRes.error.message}</p>`; return; }
 
-      if (error) { $("search-posts").innerHTML = `<p class='err'>${error.message}</p>`; return; }
-
-      const matchedPosts = (posts ?? []).filter((p) => {
+      const matchedPosts = (postRes.data ?? []).filter((p) => {
         if (searchMode === "video" && p.media_type !== "video") return false;
         if (!kw) return true;
         return [p.caption, p.profiles?.display_name, p.profiles?.username, p.media_type].some((v) => (v || "").toLowerCase().includes(kw));
       });
 
       $("search-posts").innerHTML = renderPostsHtml(matchedPosts, followingSet);
+    }
+
+    async function refreshActiveViews() {
+      if (!$("view-feed").hidden) await loadFeed();
+      if (!$("view-search").hidden) await runSearch();
+      if (!$("view-profile").hidden) await loadProfile();
+      if (!$("view-user").hidden && viewingUserId) await loadUserTabContent(viewingUserId);
     }
 
     async function handleSocialAction(e) {
@@ -628,37 +761,41 @@
 
       const card = e.target.closest("article, .user-card, [data-author]");
       if (!card) return;
+
+      if (e.target.closest(".btn-jump-cmt") && card.tagName === "ARTICLE") {
+        const input = card.querySelector(".cmt-input");
+        input?.scrollIntoView({ behavior: "smooth", block: "center" });
+        input?.focus();
+        return;
+      }
+
       if (!currentUser) return alert("ログインしてね");
       const postId = card.dataset.post;
       const authorId = card.dataset.author;
 
-      if (e.target.classList.contains("btn-like") && postId) {
-        const { data: ex } = await supabase.from("likes").select("post_id").eq("post_id", postId).eq("user_id", currentUser.id).maybeSingle();
-        if (ex) await supabase.from("likes").delete().eq("post_id", postId).eq("user_id", currentUser.id);
-        else await supabase.from("likes").insert({ post_id: postId, user_id: currentUser.id });
-        loadFeed();
-        if (!$("view-search").hidden) runSearch();
-        if (!$("view-profile").hidden) loadProfile();
-        if (!$("view-user").hidden && viewingUserId) openUserProfile(viewingUserId);
+      if (e.target.closest(".btn-like") && postId) {
+        const { data: ex, error: selErr } = await supabase.from("likes").select("post_id").eq("post_id", postId).eq("user_id", currentUser.id).maybeSingle();
+        if (selErr) return alert(`いいね取得エラー: ${selErr.message}`);
+        const act = ex
+          ? await supabase.from("likes").delete().eq("post_id", postId).eq("user_id", currentUser.id)
+          : await supabase.from("likes").insert({ post_id: postId, user_id: currentUser.id });
+        if (act.error) return alert(`いいね保存エラー: ${act.error.message}`);
+        await refreshActiveViews();
       }
       if (e.target.classList.contains("btn-follow") && authorId) {
         const { data: ex } = await supabase.from("follows").select("following_id").eq("follower_id", currentUser.id).eq("following_id", authorId).maybeSingle();
         if (ex) await supabase.from("follows").delete().eq("follower_id", currentUser.id).eq("following_id", authorId);
         else await supabase.from("follows").insert({ follower_id: currentUser.id, following_id: authorId });
-        loadFeed();
-        if (!$("view-search").hidden) runSearch();
-        if (!$("view-user").hidden && viewingUserId) openUserProfile(viewingUserId);
+        await refreshActiveViews();
       }
       if (e.target.classList.contains("btn-cmt") && postId) {
         const input = card.querySelector(".cmt-input");
         const body = input.value.trim();
         if (!body) return;
-        await supabase.from("comments").insert({ post_id: postId, user_id: currentUser.id, body });
+        const { error } = await supabase.from("comments").insert({ post_id: postId, user_id: currentUser.id, body });
+        if (error) return alert(`コメントエラー: ${error.message}`);
         input.value = "";
-        loadFeed();
-        if (!$("view-search").hidden) runSearch();
-        if (!$("view-profile").hidden) loadProfile();
-        if (!$("view-user").hidden && viewingUserId) openUserProfile(viewingUserId);
+        await refreshActiveViews();
       }
     }
 
