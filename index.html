@@ -1,1 +1,176 @@
 
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#ffffff">
+<title>RukkuChat</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;
+ background:#fff;
+ color:#111;
+ font-family:Arial,"Noto Sans JP",sans-serif;
+}
+header{
+ height:58px;
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ padding:0 17px;
+ border-bottom:1px solid #eee;
+ position:sticky;
+ top:0;
+ background:white;
+ z-index:5;
+}
+.logo{font-size:23px;font-weight:900}
+.logo span{color:#2563eb}
+.search{
+ border:0;
+ background:#f2f2f2;
+ border-radius:50%;
+ width:40px;height:40px;
+ font-size:21px;
+}
+.tabs{
+ display:flex;
+ gap:28px;
+ padding:15px 18px;
+ border-bottom:1px solid #eee;
+ font-size:15px;
+ font-weight:bold;
+}
+.tabs span:first-child{
+ color:#2563eb;
+ border-bottom:3px solid #2563eb;
+ padding-bottom:12px;
+}
+.video{
+ height:65vh;
+ min-height:390px;
+ max-height:680px;
+ background:#171717;
+ color:white;
+ position:relative;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+}
+.video-message{
+ text-align:center;
+ color:#aaa;
+}
+.play{
+ font-size:48px;
+ margin-bottom:10px;
+}
+.video-info{
+ position:absolute;
+ bottom:20px;
+ left:15px;
+ right:75px;
+ color:white;
+}
+.video-info strong{font-size:15px}
+.video-info p{font-size:13px}
+.actions{
+ position:absolute;
+ right:13px;
+ bottom:25px;
+ display:flex;
+ flex-direction:column;
+ align-items:center;
+ gap:20px;
+}
+.action{
+ text-align:center;
+ font-size:23px;
+}
+.action small{
+ display:block;
+ font-size:11px;
+ margin-top:3px;
+}
+.empty{
+ padding:35px 20px;
+ text-align:center;
+ color:#777;
+}
+nav{
+ position:fixed;
+ bottom:0;
+ left:0;
+ right:0;
+ height:66px;
+ background:white;
+ border-top:1px solid #eee;
+ display:flex;
+ justify-content:space-around;
+ align-items:center;
+ z-index:10;
+}
+nav button{
+ border:0;
+ background:none;
+ color:#777;
+ font-size:11px;
+ display:flex;
+ flex-direction:column;
+ align-items:center;
+ gap:4px;
+}
+nav button b{font-size:22px}
+nav button.active{color:#2563eb}
+main{padding-bottom:75px}
+</style>
+</head>
+<body>
+
+<header>
+ <div class="logo">Rukku<span>Chat</span></div>
+ <button class="search" onclick="alert('検索機能は準備中です')">⌕</button>
+</header>
+
+<div class="tabs">
+ <span>おすすめ</span>
+ <span>フォロー中</span>
+ </div>
+
+<main>
+ <section class="video">
+  <div class="video-message">
+   <div class="play">▶</div>
+   <div>動画がここに表示されます</div>
+   <small>RukkuChatへようこそ！</small>
+  </div>
+
+  <div class="video-info">
+   <strong>@RukkuChat</strong>
+   <p>新しいSNS、はじめよう。</p>
+  </div>
+
+  <div class="actions">
+   <div class="action">♡<small>いいね</small></div>
+   <div class="action">○<small>コメント</small></div>
+   <div class="action">↗<small>共有</small></div>
+  </div>
+ </section>
+
+ <div class="empty">
+  これからたくさんの投稿が集まります。
+ </div>
+</main>
+
+<nav>
+ <button class="active"><b>⌂</b>ホーム</button>
+ <button onclick="alert('投稿機能は準備中です')"><b>＋</b>投稿</button>
+ <button onclick="alert('チャット機能は準備中です')"><b>▤</b>チャット</button>
+ <button onclick="alert('マイページは準備中です')"><b>●</b>マイページ</button>
+</nav>
+
+</body>
+</html>
+
