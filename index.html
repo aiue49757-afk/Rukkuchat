@@ -5,25 +5,160 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <title>RukkuChat</title>
   <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f7f8fa;
+      --card: #ffffff;
+      --ink: #111318;
+      --muted: #687082;
+      --line: #e6e9ef;
+      --pink: #fe2c55;
+      --cyan: #25f4ee;
+    }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0b0b0f; color: #fff; padding-bottom: 76px; }
-    header { position: sticky; top: 0; z-index: 10; display: flex; gap: 8px; align-items: center; padding: 10px 12px; background: rgba(11,11,15,.95); border-bottom: 1px solid #222; }
-    header h1 { font-size: 16px; margin: 0 auto 0 0; }
-    button { background: #222531; color: #fff; border: 1px solid #383d52; border-radius: 10px; padding: 8px 12px; font-size: 13px; cursor: pointer; }
-    button.primary { background: #fe2c55; border-color: #fe2c55; font-weight: 700; }
-    input, textarea { width: 100%; background: #161822; color: #fff; border: 1px solid #2d3246; border-radius: 10px; padding: 10px; font-size: 14px; margin: 6px 0; }
-    section { padding: 12px; }
-    article { background: #141620; border: 1px solid #25293a; border-radius: 14px; padding: 12px; margin-bottom: 14px; }
-    article img, article video { width: 100%; max-height: 72vh; object-fit: contain; border-radius: 10px; background: #000; margin: 8px 0; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      padding-bottom: 84px;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      padding: 12px 14px;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--line);
+    }
+    header h1 {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin: 0 auto 0 0;
+      position: relative;
+      text-shadow: -1.5px 0 var(--cyan), 1.5px 0 var(--pink);
+    }
+    button {
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary {
+      background: var(--pink);
+      color: #fff;
+      border-color: var(--pink);
+      font-weight: 700;
+      box-shadow: 0 4px 12px rgba(254, 44, 85, 0.22);
+    }
+    input, textarea {
+      width: 100%;
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 11px 13px;
+      font-size: 14px;
+      margin: 6px 0;
+      outline: none;
+    }
+    input:focus, textarea:focus {
+      border-color: var(--ink);
+      background: #fff;
+    }
+    section { padding: 14px; max-width: 680px; margin: 0 auto; }
+    h2 { font-size: 18px; margin: 4px 0 12px; font-weight: 800; }
+    article {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 14px;
+      margin-bottom: 16px;
+      box-shadow: 0 6px 20px rgba(17, 19, 24, 0.05);
+    }
+    article img, article video {
+      width: 100%;
+      max-height: 70vh;
+      object-fit: contain;
+      border-radius: 16px;
+      background: #0f1117;
+      margin: 10px 0;
+    }
     .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .avatar { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; background: #2c3144; }
-    .comments { list-style: none; padding: 0; margin: 8px 0; font-size: 13px; color: #d5d9e8; }
+    .avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      object-fit: cover;
+      background: var(--surface);
+      border: 1.5px solid var(--line);
+    }
+    .comments {
+      list-style: none;
+      padding: 10px 12px;
+      margin: 10px 0;
+      font-size: 13px;
+      color: var(--ink);
+      background: var(--surface);
+      border-radius: 14px;
+    }
     .comments li { margin: 4px 0; }
-    #chat-messages { height: 42vh; overflow-y: auto; background: #141620; border: 1px solid #25293a; border-radius: 12px; padding: 10px; margin: 8px 0; }
-    .msg { margin: 6px 0; font-size: 14px; }
-    nav.bottom { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 8px; background: #11131b; border-top: 1px solid #232738; }
-    nav.bottom button { padding: 10px 4px; font-size: 12px; }
-    .muted { color: #9aa2bc; font-size: 12px; }
+    #chat-messages {
+      height: 42vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 12px;
+      margin: 10px 0;
+    }
+    .msg {
+      margin: 8px 0;
+      padding: 8px 12px;
+      font-size: 14px;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+    }
+    nav.bottom {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+      padding: 8px 8px 10px;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(12px);
+      border-top: 1px solid var(--line);
+    }
+    nav.bottom button {
+      background: transparent;
+      border: none;
+      border-radius: 12px;
+      padding: 8px 4px;
+      font-size: 11px;
+      color: var(--muted);
+      box-shadow: none;
+    }
+    nav.bottom button[data-nav="post"] {
+      background: linear-gradient(90deg, var(--cyan) 0%, #fff 50%, var(--pink) 100%);
+      color: #111318;
+      font-weight: 900;
+      border-radius: 14px;
+      border: 1.5px solid #111318;
+    }
+    .muted { color: var(--muted); font-size: 12px; }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -34,7 +169,7 @@
   </header>
 
   <section id="view-feed">
-    <div class="row" style="margin-bottom:10px">
+    <div class="row" style="margin-bottom:12px">
       <button id="tab-feed" class="primary">おすすめ</button>
       <button id="tab-following">フォロー中</button>
     </div>
@@ -77,7 +212,7 @@
   <nav class="bottom">
     <button data-nav="feed">ホーム</button>
     <button data-nav="following">フォロー</button>
-    <button data-nav="post">投稿</button>
+    <button data-nav="post">＋ 投稿</button>
     <button data-nav="chat">チャット</button>
     <button data-nav="profile">自分</button>
   </nav>
@@ -166,162 +301,4 @@
         const ext = file.name.split(".").pop() || "jpg";
         const path = `avatars/${currentUser.id}/avatar.${ext}`;
         const { error } = await supabase.storage.from("media").upload(path, file, { upsert: true });
-        if (error) return alert(error.message);
-        avatar_url = `${supabase.storage.from("media").getPublicUrl(path).data.publicUrl}?t=${Date.now()}`;
-      }
-      const { error } = await supabase.from("profiles").update({
-        display_name: $("pf-name").value,
-        bio: $("pf-bio").value,
-        ...(avatar_url ? { avatar_url } : {})
-      }).eq("id", currentUser.id);
-      alert(error ? error.message : "プロフィールを保存したよ");
-      await loadProfile();
-    };
-
-    $("post-submit").onclick = async () => {
-      if (!currentUser) return alert("ログインしてね");
-      const file = $("post-file").files?.[0];
-      if (!file) return alert("画像か動画を選んでね");
-      $("post-status").textContent = "アップロード中...";
-      const isVideo = file.type.startsWith("video/");
-      const ext = file.name.split(".").pop() || (isVideo ? "mp4" : "jpg");
-      const path = `posts/${currentUser.id}/${crypto.randomUUID()}.${ext}`;
-      const { error: upErr } = await supabase.storage.from("media").upload(path, file);
-      if (upErr) { $("post-status").textContent = upErr.message; return; }
-      const media_url = supabase.storage.from("media").getPublicUrl(path).data.publicUrl;
-      const { error: insErr } = await supabase.from("posts").insert({
-        user_id: currentUser.id,
-        caption: $("post-caption").value ?? "",
-        media_url,
-        media_type: isVideo ? "video" : "image"
-      });
-      if (insErr) { $("post-status").textContent = insErr.message; return; }
-      $("post-file").value = "";
-      $("post-caption").value = "";
-      $("post-status").textContent = "投稿完了！";
-      showView("feed");
-    };
-
-    async function loadFeed() {
-      let followingIds = null;
-      if (followingOnly) {
-        if (!currentUser) { $("feed-list").innerHTML = "<p class='muted'>ログインするとフォロー中が見られます</p>"; return; }
-        const { data: f } = await supabase.from("follows").select("following_id").eq("follower_id", currentUser.id);
-        followingIds = (f ?? []).map((x) => x.following_id);
-        if (!followingIds.length) { $("feed-list").innerHTML = "<p class='muted'>まだ誰もフォローしていません</p>"; return; }
-      }
-
-      let q = supabase.from("posts").select(`
-        id, user_id, caption, media_url, media_type, created_at,
-        profiles:user_id (display_name, avatar_url),
-        likes (user_id),
-        comments (id, body, profiles:user_id (display_name))
-      `).order("created_at", { ascending: false }).limit(30);
-      if (followingIds) q = q.in("user_id", followingIds);
-
-      const { data: posts, error } = await q;
-      if (error) { $("feed-list").innerHTML = `<p class='muted'>${error.message}</p>`; return; }
-
-      const { data: myFollows } = currentUser
-        ? await supabase.from("follows").select("following_id").eq("follower_id", currentUser.id)
-        : { data: [] };
-      const followingSet = new Set((myFollows ?? []).map((x) => x.following_id));
-
-      $("feed-list").innerHTML = (posts ?? []).map((p) => {
-        const liked = currentUser && p.likes?.some((l) => l.user_id === currentUser.id);
-        const isFollowing = followingSet.has(p.user_id);
-        const media = p.media_type === "video"
-          ? `<video src="${p.media_url}" controls playsinline></video>`
-          : `<img src="${p.media_url}" alt="" />`;
-        const cmts = (p.comments ?? []).map((c) => `<li><b>${c.profiles?.display_name || "user"}:</b> ${c.body}</li>`).join("");
-        return `
-          <article data-post="${p.id}" data-author="${p.user_id}">
-            <div class="row">
-              <img class="avatar" src="${p.profiles?.avatar_url || ""}" alt="" />
-              <b>${p.profiles?.display_name || "user"}</b>
-              ${currentUser && currentUser.id !== p.user_id ? `<button class="btn-follow">${isFollowing ? "フォロー中" : "フォロー"}</button>` : ""}
-            </div>
-            ${media}
-            <p>${p.caption || ""}</p>
-            <div class="row">
-              <button class="btn-like">${liked ? "♥" : "♡"} ${p.likes?.length ?? 0}</button>
-            </div>
-            <ul class="comments">${cmts}</ul>
-            <div class="row">
-              <input class="cmt-input" placeholder="コメントを追加" style="flex:1;margin:0" />
-              <button class="btn-cmt">送信</button>
-            </div>
-          </article>`;
-      }).join("") || "<p class='muted'>まだ投稿がありません</p>";
-    }
-
-    $("feed-list").onclick = async (e) => {
-      const card = e.target.closest("article");
-      if (!card) return;
-      if (!currentUser) return alert("ログインしてね");
-      const postId = card.dataset.post;
-      const authorId = card.dataset.author;
-
-      if (e.target.classList.contains("btn-like")) {
-        const { data: ex } = await supabase.from("likes").select("post_id").eq("post_id", postId).eq("user_id", currentUser.id).maybeSingle();
-        if (ex) await supabase.from("likes").delete().eq("post_id", postId).eq("user_id", currentUser.id);
-        else await supabase.from("likes").insert({ post_id: postId, user_id: currentUser.id });
-        loadFeed();
-      }
-      if (e.target.classList.contains("btn-follow")) {
-        const { data: ex } = await supabase.from("follows").select("following_id").eq("follower_id", currentUser.id).eq("following_id", authorId).maybeSingle();
-        if (ex) await supabase.from("follows").delete().eq("follower_id", currentUser.id).eq("following_id", authorId);
-        else await supabase.from("follows").insert({ follower_id: currentUser.id, following_id: authorId });
-        loadFeed();
-      }
-      if (e.target.classList.contains("btn-cmt")) {
-        const input = card.querySelector(".cmt-input");
-        const body = input.value.trim();
-        if (!body) return;
-        await supabase.from("comments").insert({ post_id: postId, user_id: currentUser.id, body });
-        input.value = "";
-        loadFeed();
-      }
-    };
-
-    $("room-create").onclick = async () => {
-      if (!currentUser) return alert("ログインしてね");
-      const members = $("room-members").value.split(",").map((s) => s.trim()).filter(Boolean);
-      const title = $("room-title").value.trim();
-      const isGroup = members.length > 1 || Boolean(title);
-      const { data: room, error } = await supabase.from("chat_rooms").insert({ is_group: isGroup, title, created_by: currentUser.id }).select().single();
-      if (error) return alert(error.message);
-      const rows = Array.from(new Set([currentUser.id, ...members])).map((user_id) => ({ room_id: room.id, user_id }));
-      await supabase.from("chat_members").insert(rows);
-      openRoom(room.id, title || (isGroup ? "グループ" : "個人チャット"));
-    };
-
-    async function openRoom(roomId, label) {
-      activeRoomId = roomId;
-      $("room-current").textContent = `参加中: ${label}`;
-      const { data: msgs } = await supabase.from("chat_messages").select("*").eq("room_id", roomId).order("created_at", { ascending: true });
-      $("chat-messages").innerHTML = (msgs ?? []).map((m) => `<div class="msg"><b>${m.sender_id.slice(0, 6)}:</b> ${m.body}</div>`).join("");
-      if (chatChannel) supabase.removeChannel(chatChannel);
-      chatChannel = supabase.channel(`room:${roomId}`)
-        .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages", filter: `room_id=eq.${roomId}` }, (payload) => {
-          const m = payload.new;
-          $("chat-messages").innerHTML += `<div class="msg"><b>${m.sender_id.slice(0, 6)}:</b> ${m.body}</div>`;
-          $("chat-messages").scrollTop = $("chat-messages").scrollHeight;
-        })
-        .subscribe();
-    }
-
-    $("chat-send").onclick = async () => {
-      if (!currentUser || !activeRoomId) return alert("ログインして部屋を開いてね");
-      const body = $("chat-input").value.trim();
-      if (!body) return;
-      const { error } = await supabase.from("chat_messages").insert({ room_id: activeRoomId, sender_id: currentUser.id, body });
-      if (error) return alert(error.message);
-      $("chat-input").value = "";
-    };
-
-    await refreshAuth();
-    await loadFeed();
-  </script>
-</body>
-</html>
+        
