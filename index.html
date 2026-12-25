@@ -32,7 +32,7 @@
       top: 0;
       z-index: 10;
       display: flex;
-      gap: 10px;
+      gap: 8px;
       align-items: center;
       padding: 12px 14px;
       background: rgba(255, 255, 255, 0.94);
@@ -56,6 +56,11 @@
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
+    }
+    button.icon-btn {
+      padding: 8px 11px;
+      font-size: 15px;
+      line-height: 1;
     }
     button.primary {
       background: var(--pink);
@@ -81,6 +86,7 @@
     }
     section { padding: 14px; max-width: 680px; margin: 0 auto; }
     h2 { font-size: 18px; margin: 4px 0 12px; font-weight: 800; }
+    h3 { font-size: 15px; margin: 14px 0 8px; font-weight: 700; }
     article {
       background: var(--card);
       border: 1px solid var(--line);
@@ -105,6 +111,17 @@
       object-fit: cover;
       background: var(--surface);
       border: 1.5px solid var(--line);
+    }
+    .user-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
     }
     .comments {
       list-style: none;
@@ -163,14 +180,33 @@
       border: 1.5px solid #111318;
     }
     .muted { color: var(--muted); font-size: 12px; }
+    .err { color: #d91c43; font-size: 12px; font-weight: 600; }
     [hidden] { display: none !important; }
   </style>
 </head>
 <body>
   <header>
     <h1>RukkuChat</h1>
+    <button id="btn-search" class="icon-btn" aria-label="検索">🔎</button>
     <button id="btn-auth">ログイン</button>
   </header>
+
+  <section id="view-search" hidden>
+    <h2>検索</h2>
+    <div class="row">
+      <input id="search-input" placeholder="ユーザー名・ID・動画キャプションで検索" style="flex:1;margin:0" />
+      <button id="search-submit" class="primary">検索</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button id="filter-all" class="primary">すべて</button>
+      <button id="filter-video">動画のみ</button>
+      <button id="filter-users">ユーザーのみ</button>
+    </div>
+    <h3>ユーザー</h3>
+    <div id="search-users"></div>
+    <h3>投稿・動画</h3>
+    <div id="search-posts"></div>
+  </section>
 
   <section id="view-feed">
     <div class="row" style="margin-bottom:12px">
@@ -233,8 +269,10 @@
     let activeRoomId = null;
     let chatChannel = null;
     let followingOnly = false;
+    let searchMode = "all";
 
     function showView(name) {
+      $("view-search").hidden = name !== "search";
       $("view-feed").hidden = !(name === "feed" || name === "following");
       $("view-post").hidden = name !== "post";
       $("view-chat").hidden = name !== "chat";
@@ -242,13 +280,28 @@
       if (name === "feed") { followingOnly = false; $("tab-feed").classList.add("primary"); $("tab-following").classList.remove("primary"); loadFeed(); }
       if (name === "following") { followingOnly = true; $("tab-following").classList.add("primary"); $("tab-feed").classList.remove("primary"); loadFeed(); }
       if (name === "profile") loadProfile();
+      if (name === "search") runSearch();
     }
 
+    $("btn-search").onclick = () => showView("search");
     document.querySelectorAll("nav.bottom button").forEach((b) => {
       b.onclick = () => showView(b.dataset.nav);
     });
     $("tab-feed").onclick = () => showView("feed");
     $("tab-following").onclick = () => showView("following");
+
+    function setSearchFilter(mode) {
+      searchMode = mode;
+      $("filter-all").classList.toggle("primary", mode === "all");
+      $("filter-video").classList.toggle("primary", mode === "video");
+      $("filter-users").classList.toggle("primary", mode === "users");
+      runSearch();
+    }
+    $("filter-all").onclick = () => setSearchFilter("all");
+    $("filter-video").onclick = () => setSearchFilter("video");
+    $("filter-users").onclick = () => setSearchFilter("users");
+    $("search-submit").onclick = () => runSearch();
+    $("search-input").onkeydown = (e) => { if (e.key === "Enter") runSearch(); };
 
     async function ensureProfile(user) {
       const { data } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
@@ -321,12 +374,21 @@
       if (!currentUser) return alert("ログインしてね");
       const file = $("post-file").files?.[0];
       if (!file) return alert("画像か動画を選んでね");
+      $("post-status").className = "muted";
       $("post-status").textContent = "アップロード中...";
-      const isVideo = file.type.startsWith("video/") || /\.(mp4|mov|webm|m4v|3gp)$/i.test(file.name);
+      const isVideo = file.type.startsWith("video/") || /\.(mp4|mov|webm|m4v|3gp|mkv)$/i.test(file.name);
       const ext = file.name.split(".").pop() || (isVideo ? "mp4" : "jpg");
       const path = `posts/${currentUser.id}/${crypto.randomUUID()}.${ext}`;
-      const { error: upErr } = await supabase.storage.from("media").upload(path, file);
-      if (upErr) { $("post-status").textContent = upErr.message; return; }
+
+      const { error: upErr } = await supabase.storage.from("media").upload(path, file, {
+        contentType: file.type || (isVideo ? "video/mp4" : "image/jpeg")
+      });
+      if (upErr) {
+        $("post-status").className = "err";
+        $("post-status").textContent = `Storageエラー: ${upErr.message}`;
+        return;
+      }
+
       const media_url = supabase.storage.from("media").getPublicUrl(path).data.publicUrl;
       const { error: insErr } = await supabase.from("posts").insert({
         user_id: currentUser.id,
@@ -334,44 +396,25 @@
         media_url,
         media_type: isVideo ? "video" : "image"
       });
-      if (insErr) { $("post-status").textContent = insErr.message; return; }
+      if (insErr) {
+        $("post-status").className = "err";
+        $("post-status").textContent = `DB保存エラー: ${insErr.message}`;
+        return;
+      }
       $("post-file").value = "";
       $("post-caption").value = "";
+      $("post-status").className = "muted";
       $("post-status").textContent = "投稿完了！";
       showView("feed");
     };
 
-    async function loadFeed() {
-      let followingIds = null;
-      if (followingOnly) {
-        if (!currentUser) { $("feed-list").innerHTML = "<p class='muted'>ログインするとフォロー中が見られます</p>"; return; }
-        const { data: f } = await supabase.from("follows").select("following_id").eq("follower_id", currentUser.id);
-        followingIds = (f ?? []).map((x) => x.following_id);
-        if (!followingIds.length) { $("feed-list").innerHTML = "<p class='muted'>まだ誰もフォローしていません</p>"; return; }
-      }
-
-      let q = supabase.from("posts").select(`
-        id, user_id, caption, media_url, media_type, created_at,
-        profiles:user_id (display_name, avatar_url),
-        likes (user_id),
-        comments (id, body, profiles:user_id (display_name))
-      `).order("created_at", { ascending: false }).limit(30);
-      if (followingIds) q = q.in("user_id", followingIds);
-
-      const { data: posts, error } = await q;
-      if (error) { $("feed-list").innerHTML = `<p class='muted'>${error.message}</p>`; return; }
-
-      const { data: myFollows } = currentUser
-        ? await supabase.from("follows").select("following_id").eq("follower_id", currentUser.id)
-        : { data: [] };
-      const followingSet = new Set((myFollows ?? []).map((x) => x.following_id));
-
-      $("feed-list").innerHTML = (posts ?? []).map((p) => {
+    function renderPostsHtml(posts, followingSet) {
+      return (posts ?? []).map((p) => {
         const liked = currentUser && p.likes?.some((l) => l.user_id === currentUser.id);
         const isFollowing = followingSet.has(p.user_id);
         const media = p.media_type === "video"
-          ? `<video src="${p.media_url}" controls playsinline></video>`
-          : `<img src="${p.media_url}" alt="" />`;
+          ? `<video src="${p.media_url}" controls playsinline preload="metadata"></video>`
+          : `<img src="${p.media_url}" alt="" loading="lazy" />`;
         const cmts = (p.comments ?? []).map((c) => `<li><b>${c.profiles?.display_name || "user"}:</b> ${c.body}</li>`).join("");
         return `
           <article data-post="${p.id}" data-author="${p.user_id}">
@@ -391,37 +434,131 @@
               <button class="btn-cmt">送信</button>
             </div>
           </article>`;
-      }).join("") || "<p class='muted'>まだ投稿がありません</p>";
+      }).join("") || "<p class='muted'>該当する投稿がありません</p>";
     }
 
-    $("feed-list").onclick = async (e) => {
-      const card = e.target.closest("article");
+    async function loadFeed() {
+      let followingIds = null;
+      if (followingOnly) {
+        if (!currentUser) { $("feed-list").innerHTML = "<p class='muted'>ログインするとフォロー中が見られます</p>"; return; }
+        const { data: f } = await supabase.from("follows").select("following_id").eq("follower_id", currentUser.id);
+        followingIds = (f ?? []).map((x) => x.following_id);
+        if (!followingIds.length) { $("feed-list").innerHTML = "<p class='muted'>まだ誰もフォローしていません</p>"; return; }
+      }
+
+      let q = supabase.from("posts").select(`
+        id, user_id, caption, media_url, media_type, created_at,
+        profiles:user_id (display_name, avatar_url),
+        likes (user_id),
+        comments (id, body, profiles:user_id (display_name))
+      `).order("created_at", { ascending: false }).limit(30);
+      if (followingIds) q = q.in("user_id", followingIds);
+
+      const { data: posts, error } = await q;
+      if (error) { $("feed-list").innerHTML = `<p class='err'>${error.message}</p>`; return; }
+
+      const { data: myFollows } = currentUser
+        ? await supabase.from("follows").select("following_id").eq("follower_id", currentUser.id)
+        : { data: [] };
+      const followingSet = new Set((myFollows ?? []).map((x) => x.following_id));
+
+      $("feed-list").innerHTML = renderPostsHtml(posts, followingSet);
+    }
+
+    async function runSearch() {
+      const kw = $("search-input").value.trim().toLowerCase();
+      const { data: myFollows } = currentUser
+        ? await supabase.from("follows").select("following_id").eq("follower_id", currentUser.id)
+        : { data: [] };
+      const followingSet = new Set((myFollows ?? []).map((x) => x.following_id));
+
+      const { data: profiles } = await supabase.from("profiles").select("id, username, display_name, avatar_url, bio").limit(50);
+      const matchedUsers = (profiles ?? []).filter((u) => {
+        if (!kw) return true;
+        return [u.username, u.display_name, u.bio, u.id].some((v) => (v || "").toLowerCase().includes(kw));
+      });
+
+      $("search-users").innerHTML = matchedUsers.map((u) => `
+        <div class="user-card" data-author="${u.id}">
+          <div class="row">
+            <img class="avatar" src="${u.avatar_url || ""}" alt="" />
+            <div>
+              <div><b>${u.display_name || u.username || "user"}</b> <span class="muted">@${u.username || u.id.slice(0, 6)}</span></div>
+              <div class="muted">ID: ${u.id}</div>
+            </div>
+          </div>
+          <div class="row">
+            <button class="btn-copy-id" data-uid="${u.id}">IDコピー</button>
+            ${currentUser && currentUser.id !== u.id ? `<button class="btn-follow">${followingSet.has(u.id) ? "フォロー中" : "フォロー"}</button>` : ""}
+          </div>
+        </div>
+      `).join("") || "<p class='muted'>ユーザーが見つかりません</p>";
+
+      if (searchMode === "users") {
+        $("search-posts").innerHTML = "";
+        return;
+      }
+
+      const { data: posts, error } = await supabase.from("posts").select(`
+        id, user_id, caption, media_url, media_type, created_at,
+        profiles:user_id (username, display_name, avatar_url),
+        likes (user_id),
+        comments (id, body, profiles:user_id (display_name))
+      `).order("created_at", { ascending: false }).limit(50);
+
+      if (error) { $("search-posts").innerHTML = `<p class='err'>${error.message}</p>`; return; }
+
+      const matchedPosts = (posts ?? []).filter((p) => {
+        if (searchMode === "video" && p.media_type !== "video") return false;
+        if (!kw) return true;
+        return [p.caption, p.profiles?.display_name, p.profiles?.username, p.media_type].some((v) => (v || "").toLowerCase().includes(kw));
+      });
+
+      $("search-posts").innerHTML = renderPostsHtml(matchedPosts, followingSet);
+    }
+
+    async function handleSocialAction(e) {
+      const uidBtn = e.target.closest(".btn-copy-id");
+      if (uidBtn) {
+        navigator.clipboard?.writeText(uidBtn.dataset.uid);
+        alert("ユーザーIDをコピーしたよ");
+        return;
+      }
+
+      const card = e.target.closest("article, .user-card");
       if (!card) return;
       if (!currentUser) return alert("ログインしてね");
       const postId = card.dataset.post;
       const authorId = card.dataset.author;
 
-      if (e.target.classList.contains("btn-like")) {
+      if (e.target.classList.contains("btn-like") && postId) {
         const { data: ex } = await supabase.from("likes").select("post_id").eq("post_id", postId).eq("user_id", currentUser.id).maybeSingle();
         if (ex) await supabase.from("likes").delete().eq("post_id", postId).eq("user_id", currentUser.id);
         else await supabase.from("likes").insert({ post_id: postId, user_id: currentUser.id });
         loadFeed();
+        if (!$("view-search").hidden) runSearch();
       }
-      if (e.target.classList.contains("btn-follow")) {
+      if (e.target.classList.contains("btn-follow") && authorId) {
         const { data: ex } = await supabase.from("follows").select("following_id").eq("follower_id", currentUser.id).eq("following_id", authorId).maybeSingle();
         if (ex) await supabase.from("follows").delete().eq("follower_id", currentUser.id).eq("following_id", authorId);
         else await supabase.from("follows").insert({ follower_id: currentUser.id, following_id: authorId });
         loadFeed();
+        if (!$("view-search").hidden) runSearch();
       }
-      if (e.target.classList.contains("btn-cmt")) {
+      if (e.target.classList.contains("btn-cmt") && postId) {
         const input = card.querySelector(".cmt-input");
         const body = input.value.trim();
         if (!body) return;
         await supabase.from("comments").insert({ post_id: postId, user_id: currentUser.id, body });
         input.value = "";
         loadFeed();
+        if (!$("view-search").hidden) runSearch();
       }
-    };
+    }
+
+    $("feed-list").onclick = handleSocialAction;
+    $("search-posts").onclick = handleSocialAction;
+    $("search-users").onclick = handleSocialAction;
 
     $("room-create").onclick = async () => {
       if (!currentUser) return alert("ログインしてね");
