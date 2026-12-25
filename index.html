@@ -112,6 +112,15 @@
       background: var(--surface);
       border: 1.5px solid var(--line);
     }
+    .avatar-lg {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      object-fit: cover;
+      background: var(--surface);
+      border: 2px solid var(--line);
+    }
+    .open-user { cursor: pointer; }
     .user-card {
       display: flex;
       align-items: center;
@@ -122,6 +131,13 @@
       border-radius: 16px;
       padding: 10px 12px;
       margin-bottom: 10px;
+    }
+    .profile-box {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 14px;
+      margin-bottom: 14px;
     }
     .comments {
       list-style: none;
@@ -251,6 +267,15 @@
     <div id="pf-posts"></div>
   </section>
 
+  <section id="view-user" hidden>
+    <div class="row" style="margin-bottom:10px">
+      <button id="user-back">← 戻る</button>
+    </div>
+    <div id="user-profile-box" class="profile-box"></div>
+    <h3>投稿・動画</h3>
+    <div id="user-posts"></div>
+  </section>
+
   <nav class="bottom">
     <button data-nav="feed">ホーム</button>
     <button data-nav="following">フォロー</button>
@@ -272,13 +297,17 @@
     let chatChannel = null;
     let followingOnly = false;
     let searchMode = "all";
+    let lastView = "feed";
+    let viewingUserId = null;
 
     function showView(name) {
+      if (name !== "user") lastView = name;
       $("view-search").hidden = name !== "search";
       $("view-feed").hidden = !(name === "feed" || name === "following");
       $("view-post").hidden = name !== "post";
       $("view-chat").hidden = name !== "chat";
       $("view-profile").hidden = name !== "profile";
+      $("view-user").hidden = name !== "user";
       if (name === "feed") { followingOnly = false; $("tab-feed").classList.add("primary"); $("tab-following").classList.remove("primary"); loadFeed(); }
       if (name === "following") { followingOnly = true; $("tab-following").classList.add("primary"); $("tab-feed").classList.remove("primary"); loadFeed(); }
       if (name === "profile") loadProfile();
@@ -286,6 +315,7 @@
     }
 
     $("btn-search").onclick = () => showView("search");
+    $("user-back").onclick = () => showView(lastView || "feed");
     document.querySelectorAll("nav.bottom button").forEach((b) => {
       b.onclick = () => showView(b.dataset.nav);
     });
@@ -342,6 +372,52 @@
       await refreshAuth();
       await loadFeed();
     };
+
+    async function openUserProfile(uid) {
+      if (currentUser && uid === currentUser.id) {
+        showView("profile");
+        return;
+      }
+      viewingUserId = uid;
+      showView("user");
+      $("user-profile-box").innerHTML = "<p class='muted'>読み込み中...</p>";
+      $("user-posts").innerHTML = "";
+
+      const [{ data: u }, { data: myFollows }, { data: posts, error }] = await Promise.all([
+        supabase.from("profiles").select("id, username, display_name, avatar_url, bio").eq("id", uid).maybeSingle(),
+        currentUser ? supabase.from("follows").select("following_id").eq("follower_id", currentUser.id) : Promise.resolve({ data: [] }),
+        supabase.from("posts").select(`
+          id, user_id, caption, media_url, media_type, created_at,
+          profiles:user_id (display_name, avatar_url),
+          likes (user_id),
+          comments (id, body, profiles:user_id (display_name))
+        `).eq("user_id", uid).order("created_at", { ascending: false }).limit(50)
+      ]);
+
+      const followingSet = new Set((myFollows ?? []).map((x) => x.following_id));
+      const isFollowing = followingSet.has(uid);
+
+      $("user-profile-box").innerHTML = `
+        <div class="row" data-author="${uid}">
+          <img class="avatar-lg" src="${u?.avatar_url || ""}" alt="" />
+          <div style="flex:1">
+            <div><b style="font-size:16px">${u?.display_name || u?.username || "user"}</b> <span class="muted">@${u?.username || uid.slice(0, 6)}</span></div>
+            <p style="margin:6px 0">${u?.bio || ""}</p>
+            <div class="muted">ID: ${uid}</div>
+          </div>
+        </div>
+        <div class="row" style="margin-top:10px" data-author="${uid}">
+          ${currentUser ? `<button class="btn-follow ${isFollowing ? "" : "primary"}">${isFollowing ? "フォロー中" : "フォローする"}</button>` : ""}
+          <button class="btn-copy-id" data-uid="${uid}">IDコピー</button>
+        </div>
+      `;
+
+      if (error) {
+        $("user-posts").innerHTML = `<p class='err'>${error.message}</p>`;
+        return;
+      }
+      $("user-posts").innerHTML = renderPostsHtml(posts, followingSet);
+    }
 
     async function loadProfile() {
       if (!currentUser) {
@@ -438,8 +514,8 @@
         return `
           <article data-post="${p.id}" data-author="${p.user_id}">
             <div class="row">
-              <img class="avatar" src="${p.profiles?.avatar_url || ""}" alt="" />
-              <b>${p.profiles?.display_name || "user"}</b>
+              <img class="avatar open-user" data-uid="${p.user_id}" src="${p.profiles?.avatar_url || ""}" alt="" />
+              <b class="open-user" data-uid="${p.user_id}">${p.profiles?.display_name || "user"}</b>
               ${currentUser && currentUser.id !== p.user_id ? `<button class="btn-follow">${isFollowing ? "フォロー中" : "フォロー"}</button>` : ""}
             </div>
             ${media}
@@ -499,7 +575,7 @@
 
       $("search-users").innerHTML = matchedUsers.map((u) => `
         <div class="user-card" data-author="${u.id}">
-          <div class="row">
+          <div class="row open-user" data-uid="${u.id}">
             <img class="avatar" src="${u.avatar_url || ""}" alt="" />
             <div>
               <div><b>${u.display_name || u.username || "user"}</b> <span class="muted">@${u.username || u.id.slice(0, 6)}</span></div>
@@ -537,6 +613,12 @@
     }
 
     async function handleSocialAction(e) {
+      const openUserEl = e.target.closest(".open-user");
+      if (openUserEl?.dataset.uid) {
+        openUserProfile(openUserEl.dataset.uid);
+        return;
+      }
+
       const uidBtn = e.target.closest(".btn-copy-id");
       if (uidBtn) {
         navigator.clipboard?.writeText(uidBtn.dataset.uid);
@@ -544,7 +626,7 @@
         return;
       }
 
-      const card = e.target.closest("article, .user-card");
+      const card = e.target.closest("article, .user-card, [data-author]");
       if (!card) return;
       if (!currentUser) return alert("ログインしてね");
       const postId = card.dataset.post;
@@ -557,6 +639,7 @@
         loadFeed();
         if (!$("view-search").hidden) runSearch();
         if (!$("view-profile").hidden) loadProfile();
+        if (!$("view-user").hidden && viewingUserId) openUserProfile(viewingUserId);
       }
       if (e.target.classList.contains("btn-follow") && authorId) {
         const { data: ex } = await supabase.from("follows").select("following_id").eq("follower_id", currentUser.id).eq("following_id", authorId).maybeSingle();
@@ -564,6 +647,7 @@
         else await supabase.from("follows").insert({ follower_id: currentUser.id, following_id: authorId });
         loadFeed();
         if (!$("view-search").hidden) runSearch();
+        if (!$("view-user").hidden && viewingUserId) openUserProfile(viewingUserId);
       }
       if (e.target.classList.contains("btn-cmt") && postId) {
         const input = card.querySelector(".cmt-input");
@@ -574,6 +658,7 @@
         loadFeed();
         if (!$("view-search").hidden) runSearch();
         if (!$("view-profile").hidden) loadProfile();
+        if (!$("view-user").hidden && viewingUserId) openUserProfile(viewingUserId);
       }
     }
 
@@ -581,6 +666,8 @@
     $("search-posts").onclick = handleSocialAction;
     $("search-users").onclick = handleSocialAction;
     $("pf-posts").onclick = handleSocialAction;
+    $("user-profile-box").onclick = handleSocialAction;
+    $("user-posts").onclick = handleSocialAction;
 
     $("room-create").onclick = async () => {
       if (!currentUser) return alert("ログインしてね");
