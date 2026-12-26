@@ -32,7 +32,7 @@
       top: 0;
       z-index: 10;
       display: flex;
-      gap: 8px;
+      gap: 6px;
       align-items: center;
       padding: 12px 14px;
       background: rgba(255, 255, 255, 0.94);
@@ -58,9 +58,27 @@
       cursor: pointer;
     }
     button.icon-btn {
+      position: relative;
       padding: 8px 11px;
       font-size: 15px;
       line-height: 1;
+    }
+    .badge {
+      position: absolute;
+      top: -4px;
+      right: -4px;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--pink);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 6px rgba(254, 44, 85, 0.35);
     }
     button.primary {
       background: var(--pink);
@@ -177,6 +195,21 @@
       border-radius: 16px;
       padding: 10px 12px;
       margin-bottom: 10px;
+    }
+    .notif-card {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 12px;
+      margin-bottom: 10px;
+      cursor: pointer;
+    }
+    .notif-card.unread {
+      background: rgba(254, 44, 85, 0.06);
+      border-color: rgba(254, 44, 85, 0.3);
     }
     .profile-box {
       background: var(--surface);
@@ -308,6 +341,10 @@
 <body>
   <header>
     <h1>RukkuChat</h1>
+    <button id="btn-notif" class="icon-btn" aria-label="お知らせ">
+      🔔
+      <span id="notif-badge" class="badge" hidden>0</span>
+    </button>
     <button id="btn-install-help" class="icon-btn" aria-label="ホーム画面に追加">📲</button>
     <button id="btn-search" class="icon-btn" aria-label="検索">🔎</button>
     <button id="btn-auth">ログイン</button>
@@ -338,6 +375,15 @@
       </div>
     </div>
   </div>
+
+  <!-- お知らせ画面 -->
+  <section id="view-notif" hidden>
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <h2 style="margin:0">お知らせ</h2>
+      <button id="notif-read-all">すべて既読にする</button>
+    </div>
+    <div id="notif-list"></div>
+  </section>
 
   <section id="view-search" hidden>
     <h2>検索</h2>
@@ -434,6 +480,7 @@
     let currentUser = null;
     let activeRoomId = null;
     let chatChannel = null;
+    let notifChannel = null;
     let followingOnly = false;
     let searchMode = "all";
     let lastView = "feed";
@@ -514,12 +561,14 @@
 
     function showView(name) {
       if (name !== "user") lastView = name;
+      $("view-notif").hidden = name !== "notif";
       $("view-search").hidden = name !== "search";
       $("view-feed").hidden = !(name === "feed" || name === "following");
       $("view-post").hidden = name !== "post";
       $("view-chat").hidden = name !== "chat";
       $("view-profile").hidden = name !== "profile";
       $("view-user").hidden = name !== "user";
+      if (name === "notif") loadNotifications();
       if (name === "feed") { followingOnly = false; $("tab-feed").classList.add("primary"); $("tab-following").classList.remove("primary"); loadFeed(); }
       if (name === "following") { followingOnly = true; $("tab-following").classList.add("primary"); $("tab-feed").classList.remove("primary"); loadFeed(); }
       if (name === "profile") { pfTab = "posts"; setPfTabUi(); loadProfile(); }
@@ -541,6 +590,7 @@
     $("user-tab-posts").onclick = () => { userTab = "posts"; setUserTabUi(); if (viewingUserId) loadUserTabContent(viewingUserId); };
     $("user-tab-likes").onclick = () => { userTab = "likes"; setUserTabUi(); if (viewingUserId) loadUserTabContent(viewingUserId); };
 
+    $("btn-notif").onclick = () => showView("notif");
     $("btn-search").onclick = () => showView("search");
     $("user-back").onclick = () => showView(lastView || "feed");
     document.querySelectorAll("nav.bottom button").forEach((b) => {
@@ -562,6 +612,138 @@
     $("search-submit").onclick = () => runSearch();
     $("search-input").onkeydown = (e) => { if (e.key === "Enter") runSearch(); };
 
+    // --- アプリ内お知らせ ---
+    function formatTimeAgo(iso) {
+      if (!iso) return "";
+      const sec = Math.max(1, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+      if (sec < 60) return `${sec}秒前`;
+      const min = Math.floor(sec / 60);
+      if (min < 60) return `${min}分前`;
+      const hr = Math.floor(min / 60);
+      if (hr < 24) return `${hr}時間前`;
+      return `${Math.floor(hr / 24)}日前`;
+    }
+
+    async function refreshNotifBadge() {
+      if (!currentUser) {
+        $("notif-badge").hidden = true;
+        return;
+      }
+      const { count, error } = await supabase
+        .from("notifications")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", currentUser.id)
+        .eq("is_read", false);
+
+      if (error || !count) {
+        $("notif-badge").hidden = true;
+        return;
+      }
+      $("notif-badge").textContent = count > 99 ? "99+" : String(count);
+      $("notif-badge").hidden = false;
+    }
+
+    function subscribeNotifications() {
+      if (notifChannel) {
+        supabase.removeChannel(notifChannel);
+        notifChannel = null;
+      }
+      if (!currentUser) return;
+      notifChannel = supabase
+        .channel(`notif:${currentUser.id}`)
+        .on("postgres_changes", {
+          event: "INSERT",
+          schema: "public",
+          table: "notifications",
+          filter: `user_id=eq.${currentUser.id}`
+        }, () => {
+          refreshNotifBadge();
+          if (!$("view-notif").hidden) loadNotifications();
+        })
+        .subscribe();
+    }
+
+    async function loadNotifications() {
+      if (!currentUser) {
+        $("notif-list").innerHTML = "<p class='muted'>ログインするとお知らせが見られます</p>";
+        return;
+      }
+      $("notif-list").innerHTML = "<p class='muted'>読み込み中...</p>";
+      const { data: rows, error } = await supabase
+        .from("notifications")
+        .select("id, actor_id, type, post_id, room_id, body, is_read, created_at")
+        .eq("user_id", currentUser.id)
+        .order("created_at", { ascending: false })
+        .limit(50);
+
+      if (error) {
+        $("notif-list").innerHTML = `<p class='err'>お知らせ取得エラー: ${error.message}</p>`;
+        return;
+      }
+      if (!rows?.length) {
+        $("notif-list").innerHTML = "<p class='muted'>まだお知らせはありません</p>";
+        return;
+      }
+
+      const actorIds = Array.from(new Set(rows.map((r) => r.actor_id).filter(Boolean)));
+      const { data: actors } = actorIds.length
+        ? await supabase.from("profiles").select("id, display_name, username, avatar_url").in("id", actorIds)
+        : { data: [] };
+      const actorMap = new Map((actors ?? []).map((a) => [a.id, a]));
+
+      $("notif-list").innerHTML = rows.map((n) => {
+        const actor = actorMap.get(n.actor_id);
+        const name = actor?.display_name || actor?.username || "誰か";
+        let icon = "🔔";
+        let text = "新しいお知らせがあります";
+        if (n.type === "like") { icon = "♥"; text = `<b>${name}</b> さんがあなたの投稿にいいねしました`; }
+        if (n.type === "comment") { icon = "💬"; text = `<b>${name}</b> さんがコメントしました${n.body ? `：「${n.body}」` : ""}`; }
+        if (n.type === "follow") { icon = "➕"; text = `<b>${name}</b> さんがあなたをフォローしました`; }
+        if (n.type === "chat") { icon = "✉️"; text = `<b>${name}</b> さんからチャットが届きました${n.body ? `：「${n.body}」` : ""}`; }
+
+        return `
+          <div class="notif-card ${n.is_read ? "" : "unread"}" data-nid="${n.id}" data-type="${n.type}" data-actor="${n.actor_id || ""}" data-room="${n.room_id || ""}">
+            <img class="avatar" src="${actor?.avatar_url || ""}" alt="" />
+            <div style="flex:1">
+              <div style="font-size:13px">${icon} ${text}</div>
+              <div class="muted" style="margin-top:4px">${formatTimeAgo(n.created_at)}</div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    $("notif-read-all").onclick = async () => {
+      if (!currentUser) return;
+      await supabase
+        .from("notifications")
+        .update({ is_read: true })
+        .eq("user_id", currentUser.id)
+        .eq("is_read", false);
+      await refreshNotifBadge();
+      await loadNotifications();
+    };
+
+    $("notif-list").onclick = async (e) => {
+      const card = e.target.closest(".notif-card");
+      if (!card || !currentUser) return;
+      const nid = card.dataset.nid;
+      await supabase.from("notifications").update({ is_read: true }).eq("id", nid);
+      await refreshNotifBadge();
+
+      const type = card.dataset.type;
+      const actorId = card.dataset.actor;
+      const roomId = card.dataset.room;
+      if (type === "chat" && roomId) {
+        showView("chat");
+        openRoom(roomId, "通知から開いたチャット");
+      } else if (actorId) {
+        openUserProfile(actorId);
+      } else {
+        showView("feed");
+      }
+    };
+
     async function ensureProfile(user) {
       const { data } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
       if (data) return data;
@@ -579,6 +761,8 @@
       currentUser = user ?? null;
       $("btn-auth").textContent = currentUser ? "ログアウト" : "ログイン";
       if (currentUser) await ensureProfile(currentUser);
+      await refreshNotifBadge();
+      subscribeNotifications();
     }
 
     $("btn-auth").onclick = async () => {
